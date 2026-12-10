@@ -67,9 +67,9 @@ class TransportPlugin
 
             if ($message instanceof SymfonyMessage) {
                 /** @var Smtp $smtp */
-                $smtp = $this->smtpFactory->create(
-                    ['dataHelper' => $this->dataHelper, 'storeModel' => $this->storeModel]
-                );
+                $smtp = $this->smtpFactory->create();
+                $smtp->setDataHelper($this->dataHelper);
+                $smtp->setStoreModel($this->storeModel);
                 $smtp->sendSmtpMessage($message);
             } else {
                 $proceed();

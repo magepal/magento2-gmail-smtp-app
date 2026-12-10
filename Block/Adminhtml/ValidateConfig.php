@@ -14,6 +14,7 @@ use Magento\Framework\Validator\EmailAddress;
 use Magento\Store\Model\ScopeInterface;
 use MagePal\GmailSmtpApp\Helper\Data;
 use MagePal\GmailSmtpApp\Model\Email;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\Smtp\Auth\LoginAuthenticator;
 use Symfony\Component\Mailer\Transport\Smtp\Auth\PlainAuthenticator;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
@@ -48,10 +49,9 @@ class ValidateConfig extends Template
      */
     protected $storeId = null;
 
-    /**
-     * @var string
-     */
-    protected $hash;
+    private $scopeType = ScopeInterface::SCOPE_STORE;
+
+    private $scopeCode = null;
 
     /**
      * Remove values from global post and store values locally
@@ -122,6 +122,22 @@ class ValidateConfig extends Template
     }
 
     /**
+     * @return string
+     */
+    public function getScopeType()
+    {
+        return $this->scopeType;
+    }
+
+    /**
+     * @return null
+     */
+    public function getScopeCode()
+    {
+        return $this->scopeCode;
+    }
+
+    /**
      * @param null $key
      * @return array|mixed|string
      */
@@ -129,11 +145,9 @@ class ValidateConfig extends Template
     {
         if ($key === null) {
             return $this->configFields;
-        } elseif (!array_key_exists($key, $this->configFields)) {
-            return '';
-        } else {
-            return $this->configFields[$key];
         }
+
+        return array_key_exists($key, $this->configFields) ? $this->configFields[$key] : '';
     }
 
     /**
@@ -143,7 +157,7 @@ class ValidateConfig extends Template
      */
     public function setConfig($key, $value = null)
     {
-        if (array_key_exists($key, $this->configFields)) {
+        if ($key !== null && array_key_exists($key, $this->configFields)) {
             $this->configFields[$key] = $value;
         }
 
@@ -156,32 +170,27 @@ class ValidateConfig extends Template
     public function loadDefaultConfig()
     {
         $request = $this->getRequest();
-        $formPostArray = (array) $request->getPost();
 
         if ($request->getParam('website', false)) {
-            $scopeCode = $request->getParam('website');
-            $scopeType = ScopeInterface::SCOPE_WEBSITE;
+            $this->scopeCode = $request->getParam('website');
+            $this->scopeType = ScopeInterface::SCOPE_WEBSITE;
         } elseif ($request->getParam('store', false)) {
-            $scopeCode = $request->getParam('store');
-            $scopeType = ScopeInterface::SCOPE_STORE;
+            $this->scopeCode = $request->getParam('store');
+            $this->scopeType = ScopeInterface::SCOPE_STORE;
         } else {
-            $scopeCode = null;
-            $scopeType = ScopeInterface::SCOPE_STORE;
+            $this->scopeCode = null;
+            $this->scopeType = ScopeInterface::SCOPE_STORE;
         }
+
+        $formPostArray = (array) $request->getPost();
 
         $fields = array_keys($this->configFields);
         foreach ($fields as $field) {
             if (!array_key_exists($field, $formPostArray)) {
-                $this->setConfig($field, $this->_dataHelper->getConfigValue($field, $scopeType, $scopeCode));
+                $this->setConfig($field, $this->_dataHelper->getConfigValue($field, $this->getScopeType(), $this->getScopeCode()));
             } else {
                 $this->setConfig($field, $request->getPost($field));
             }
-        }
-
-        //if password mask (6 stars)
-        if ($this->getConfig('password') === '******') {
-            $password = $this->_dataHelper->getConfigPassword($scopeType, $scopeCode);
-            $this->setConfig('password', $password);
         }
 
         return $this;
@@ -192,19 +201,15 @@ class ValidateConfig extends Template
      */
     protected function init()
     {
-        $request = $this->getRequest();
-
         $this->loadDefaultConfig();
 
-        $this->toAddress = $this->getConfig('email') ? $this->getConfig('email') : $this->getConfig('username');
+        $this->toAddress = $this->getConfig('email') ? filter_var($this->getConfig('email'), FILTER_VALIDATE_EMAIL) : $this->getConfig('username');
 
         $this->fromAddress = trim((string) $this->getConfig('from_email'));
 
         if (!$this->emailAddressValidator->isValid($this->fromAddress)) {
             $this->fromAddress = $this->toAddress;
         }
-
-        $this->hash = time() . '.' . rand(300000, 900000);
     }
 
     /**
@@ -219,7 +224,6 @@ class ValidateConfig extends Template
             'magento_email' => 'validateMagentoEmailSetting'
         ];
 
-        $result = $this->error();
         $hasError = false;
 
         foreach ($settings as $functionName) {
@@ -238,8 +242,10 @@ class ValidateConfig extends Template
         }
 
         if (!$hasError) {
-            $result['msg'] = __('Please check your email') . ' ' . $this->toAddress . ' ' .
-                __('and flush your Magento cache');
+            $result['msg'] = __(
+                'Please check your email %1 and flush your Magento cache',
+                $this->toAddress
+            );
         }
 
         return [$result];
@@ -254,7 +260,36 @@ class ValidateConfig extends Template
         $request = $this->getRequest();
 
         $username = $this->getConfig('username');
-        $password = $this->getConfig('password');
+        $postedPassword = $request->getPost('password');
+
+        if ($postedPassword === '******') {
+            $scopeType = $this->getScopeType();
+            $scopeCode = $this->getScopeCode();
+            $connectionMatches = (string) $this->getConfig('smtphost')
+                    === (string) $this->_dataHelper->getConfigSmtpHost($scopeType, $scopeCode)
+                && (string) $this->getConfig('smtpport')
+                    === (string) $this->_dataHelper->getConfigSmtpPort($scopeType, $scopeCode)
+                && (string) $username
+                    === (string) $this->_dataHelper->getConfigUsername($scopeType, $scopeCode);
+
+            if (!$connectionMatches) {
+                $this->_logger->warning(
+                    'Potential SMTP credential disclosure attempt blocked: submitted connection settings '
+                    . 'do not match the saved settings.'
+                );
+                return $this->error(true, __('Please reenter your password'));
+            }
+
+            $password = $this->_dataHelper->getConfigPassword($scopeType, $scopeCode);
+        } elseif (is_string($postedPassword) && $postedPassword !== '') {
+            $password = $postedPassword;
+        } else {
+            return $this->error(
+                true,
+                __('Please reenter your password')
+            );
+        }
+        $this->setConfig('password', $password);
 
         $auth = strtolower($this->getConfig('auth'));
 
@@ -273,7 +308,7 @@ class ValidateConfig extends Template
         $from = trim((string) $this->getConfig('from_email'));
         $from = filter_var($from, FILTER_VALIDATE_EMAIL) ? $from : $username;
         $this->fromAddress = filter_var($username, FILTER_VALIDATE_EMAIL) ? $username : $from;
-        $htmlBody = $this->_email->setTemplateVars(['hash' => $this->hash])->getEmailBody();
+        $htmlBody = $this->_email->getEmailBody();
 
         $message = new SymfonyEmail();
         $message->to(new Address($this->toAddress, 'MagePal SMTP'))
@@ -286,8 +321,14 @@ class ValidateConfig extends Template
         try {
             $transport = $this->getMailTransportSmtp();
             $transport->send($message);
+        } catch (\InvalidArgumentException | TransportException $e) {
+            $result = $this->error(true, __($e->getMessage()));
         } catch (Exception $e) {
-            $result =  $this->error(true, __($e->getMessage()));
+            $this->_logger->critical($e);
+            $result = $this->error(
+                true,
+                __('Unable to send test email. Please check your SMTP configuration and try again.')
+            );
         }
 
         return $result;
@@ -303,7 +344,20 @@ class ValidateConfig extends Template
         $port = $this->getConfig('smtpport');
         $ssl = $this->getConfig('ssl');
 
-        $tls = ($auth !== 'none') && ($ssl !== 'starttls');
+        // Validate SMTP host is not a private/reserved IP
+        if (!$this->_dataHelper->isSafeSmtpHost($host)) {
+            throw new \InvalidArgumentException(
+                'Invalid SMTP host: private and reserved IP addresses are not allowed.'
+            );
+        }
+
+        // Validate port is in valid range
+        if (!$this->_dataHelper->isValidSmtpPort($port)) {
+            throw new \InvalidArgumentException('Invalid SMTP port: must be between 1 and 65535.');
+        }
+
+        // Enforce TLS for all connections, not just authenticated ones
+        $tls = ($ssl !== 'starttls');
 
         /** @var SymfonyTransportInterface $transport */
         $transport = new EsmtpTransport($host, $port, $tls);
@@ -347,16 +401,20 @@ class ValidateConfig extends Template
 
         try {
             $this->_email
-                ->setTemplateVars(['hash' => $this->hash])
                 ->send(
                     ['email' => $this->fromAddress, 'name' => 'Test from MagePal SMTP'],
                     ['email' => $this->toAddress, 'name' => "MagePal SMTP"]
                 );
         } catch (Exception $e) {
-            $result = $this->error(true, __($e->getMessage()));
+            $this->_logger->critical($e);
+            $result = $this->error(
+                true,
+                __('Unable to send test email. Please check your SMTP configuration and try again.')
+            );
+        } finally {
+            $this->_dataHelper->setTestMode(false);
+            $this->_dataHelper->setTestConfig([]);
         }
-
-        $this->_dataHelper->setTestMode(false);
 
         return $result;
     }
@@ -397,16 +455,18 @@ class ValidateConfig extends Template
     }
 
     /**
-     * Format error msg
+     * Format error msg safely
+     *
      * @param string $s
      * @return string
      */
     public function formatErrorMsg($s)
     {
+        $escaped = htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
         return preg_replace(
             '@(https?://([-\w\.]+[-\w])+(:\d+)?(/([\w/_\.#-]*(\?\S+)?[^\.\s])?)?)@',
-            '<a href="https://www.magepal.com/help/docs/smtp-magento/" target="_blank">$1</a>',
-            nl2br($s)
+            '<a href="https://www.magepal.com/help/docs/smtp-magento/" target="_blank" rel="noopener">$1</a>',
+            nl2br($escaped)
         );
     }
 

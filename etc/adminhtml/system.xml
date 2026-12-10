@@ -21,7 +21,7 @@
                 <comment>
                     <![CDATA[
                     <div class="magepal-info">
-                        Copyright © 2025 <a href="https://www.magepal.com/magento2/extensions.html?utm_source=smtp&utm_medium=admin" target="_blank">MagePal, LLC</a>
+                        Copyright © 2026 <a href="https://www.magepal.com/magento2/extensions.html?utm_source=smtp&utm_medium=admin" target="_blank">MagePal, LLC</a>
                         <a href="https://www.magepal.com/help/docs/smtp-magento/?utm_source=smtp&utm_medium=admin#documentation" target="_blank">Documentation</a>
                         <a href="https://www.magepal.com/help/docs/smtp-magento/?utm_source=smtp&utm_medium=admin#support">Support</a>
                         <a href="https://www.magepal.com/help/docs/smtp-magento?utm_source=smtp&utm_medium=admin#current_version" target="_blank">Latest Version</a>
@@ -51,7 +51,7 @@
                 <comment>
                   <![CDATA[
                     <div class="magepal-info">
-                        Copyright © 2025 <a href="https://www.magepal.com/magento2/extensions.html?utm_source=smtp&utm_medium=admin" target="_blank">MagePal, LLC</a>
+                        Copyright © 2026 <a href="https://www.magepal.com/magento2/extensions.html?utm_source=smtp&utm_medium=admin" target="_blank">MagePal, LLC</a>
                         <a href="https://www.magepal.com/help/docs/smtp-magento/?utm_source=smtp&utm_medium=admin#documentation" target="_blank">Documentation</a>
                         <a href="https://www.magepal.com/help/docs/smtp-magento/?utm_source=smtp&utm_medium=admin#support">Support</a>
                         <a href="https://www.magepal.com/help/docs/smtp-magento?utm_source=smtp&utm_medium=admin#current_version" target="_blank">Latest Version</a>
@@ -101,6 +101,7 @@
                 </field>
                 <field id="smtphost" translate="label" type="text" sortOrder="15" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>SMTP Host</label>
+                    <backend_model>MagePal\GmailSmtpApp\Model\Config\Backend\SmtpHost</backend_model>
                     <comment>The server name (eg smtp.gmail.com).</comment>
                     <depends>
                         <field id="*/*/active">1</field>
@@ -108,8 +109,9 @@
                 </field>
                 <field id="smtpport" translate="label" type="text" sortOrder="17" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>SMTP Port</label>
-                    <validate>validate-number</validate>
-                    <frontend_class>validate-number</frontend_class>
+                    <backend_model>MagePal\GmailSmtpApp\Model\Config\Backend\SmtpPort</backend_model>
+                    <frontend_class>required-entry validate-digits</frontend_class>
+                    <validate>validate-digits validate-digits-range digits-range-0-65535</validate>
                     <comment>Use 465 (ssl) or 587 (tls) if port 25 is throttled or blocked.</comment>
                     <depends>
                         <field id="*/*/active">1</field>

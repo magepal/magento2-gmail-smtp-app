@@ -8,6 +8,7 @@
 namespace MagePal\GmailSmtpApp\Mail;
 
 use Exception;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\Transport\TransportInterface as SymfonyTransportInterface;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
@@ -36,15 +37,23 @@ class Smtp
     protected $storeModel;
 
     /**
+     * @var LoggerInterface
+     */
+    protected $logger;
+
+    /**
      * @param Data $dataHelper
      * @param Store $storeModel
+     * @param LoggerInterface $logger
      */
     public function __construct(
         Data $dataHelper,
-        Store $storeModel
+        Store $storeModel,
+        LoggerInterface $logger
     ) {
         $this->dataHelper = $dataHelper;
         $this->storeModel = $storeModel;
+        $this->logger = $logger;
     }
 
     /**
@@ -88,7 +97,8 @@ class Smtp
             $auth = strtolower($dataHelper->getConfigAuth());
             $ssl = $dataHelper->getConfigSsl();
 
-            $tls = ($auth !== 'none') && ($ssl !== 'starttls');
+            // Enforce TLS for all connections, not just authenticated ones
+            $tls = ($ssl !== 'starttls');
 
             /** @var SymfonyTransportInterface $transport */
             $transport = new EsmtpTransport($host, $port, $tls);
@@ -118,9 +128,15 @@ class Smtp
             $mailer = new Mailer($transport);
             $mailer->send($message);
 
-        } catch (Exception $e) {
+        } catch (\InvalidArgumentException $e) {
             throw new MailException(
                 new Phrase($e->getMessage()),
+                $e
+            );
+        } catch (Exception $e) {
+            $this->logger->critical($e);
+            throw new MailException(
+                new Phrase('Unable to send email via SMTP. Please check your configuration.'),
                 $e
             );
         }

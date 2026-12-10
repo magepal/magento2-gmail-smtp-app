@@ -27,4 +27,11 @@ class Index extends Action
     {
         return $this->resultFactory->create(ResultFactory::TYPE_LAYOUT);
     }
+
+    protected function _isAllowed()
+    {
+        return parent::_isAllowed()
+            && $this->_authorization->isAllowed(self::ADMIN_RESOURCE)
+            && $this->_authorization->isAllowed('Magento_Config::config_system');
+    }
 }

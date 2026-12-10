@@ -39,3 +39,6 @@
 "Stores > Configuration > Advanced > System > SMTP Configuration and Settings","Stores > Configuration > Advanced > System > SMTP Configuration and Settings"
 "From Email Address","From Email Address"
 "Use specify From Address instead of Magento supplied value.","Use specify From Address instead of Magento supplied value."
+"Please reenter your password","Please reenter your password"
+"Invalid SMTP host: private and reserved IP addresses are not allowed.","Invalid SMTP host: private and reserved IP addresses are not allowed."
+"SMTP port must be a number between 1 and 65535.","SMTP port must be a number between 1 and 65535."

@@ -31,11 +31,9 @@ class Data extends AbstractHelper
     {
         if ($key === null) {
             return $this->testConfig;
-        } elseif (!array_key_exists($key, $this->testConfig)) {
-            return '';
-        } else {
-            return $this->testConfig[$key];
         }
+
+        return array_key_exists($key, $this->testConfig) ? $this->testConfig[$key] : '';
     }
 
     /**
@@ -311,5 +309,73 @@ class Data extends AbstractHelper
     {
         $this->testMode = (bool) $testMode;
         return $this;
+    }
+
+    /**
+     * Check if SMTP port is within the valid range
+     *
+     * @param mixed $port
+     * @return bool
+     */
+    public function isValidSmtpPort($port)
+    {
+        if (!is_string($port) && !is_int($port)) {
+            return false;
+        }
+
+        $port = (string) $port;
+        if (!preg_match('/^\d+$/D', $port)) {
+            return false;
+        }
+
+        $port = (int) $port;
+        return $port >= 1 && $port <= 65535;
+    }
+
+    /**
+     * Check if SMTP host is safe (not a private or reserved IP)
+     *
+     * @param string $host
+     * @return bool
+     */
+    public function isSafeSmtpHost($host)
+    {
+        $host = trim($host);
+        if (empty($host)) {
+            return false;
+        }
+
+        // Resolve hostname to IP addresses if it's not already an IP
+        $ips = [$host];
+        if (!filter_var($host, FILTER_VALIDATE_IP)) {
+            $records = dns_get_record($host, DNS_A | DNS_AAAA);
+            if (!$records) {
+                // Resolution failed, allow the hostname
+                return true;
+            }
+
+            $ips = [];
+            foreach ($records as $record) {
+                if (isset($record['ip'])) {
+                    $ips[] = $record['ip'];
+                }
+                if (isset($record['ipv6'])) {
+                    $ips[] = $record['ipv6'];
+                }
+            }
+            if (!$ips) {
+                // No IPv4 or IPv6 addresses were returned
+                return true;
+            }
+        }
+
+        // Block private and reserved IPv4 or IPv6 addresses
+        foreach ($ips as $ip) {
+            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
