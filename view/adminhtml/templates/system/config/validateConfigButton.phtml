@@ -6,14 +6,20 @@
  */
 ?>
 
-<?php /** @var $block MagePal\GmailSmtpApp\Block\Adminhtml\System\Config\ValidateConfigButton **/ ?>
+<?php
+/**
+ * @var MagePal\GmailSmtpApp\Block\Adminhtml\System\Config\ValidateConfigButton $block
+ * @var Magento\Framework\Escaper $escaper
+ */
+?>
+
 <?= $block->getButtonHtml() ?>
 
 <script type="text/x-magento-init">
     {
         "#gmailsmtpapp_debug_result_button": {
             "magePalGmailSmtpAppValidateConfig": {
-                "postUrl":"<?= $block->escapeUrl($block->getAdminUrl()) ?>"
+                "postUrl":"<?= $escaper->escapeUrl($block->getAdminUrl()) ?>"
             }
         }
     }

@@ -159,7 +159,12 @@
 </style>
 <![endif]-->
 
-<?php /** @var $block MagePal\GmailSmtpApp\Block\Adminhtml\ValidateConfig  */ ?>
+<?php
+/**
+ * @var MagePal\GmailSmtpApp\Block\Adminhtml\ValidateConfig $block
+ * @var Magento\Framework\Escaper $escaper
+ */
+?>
 
 <?php foreach ($block->verify() as $result): ?>
     <?php if ($result['has_error'] === false): ?>
@@ -170,7 +175,7 @@
                       stroke-miterlimit="10" points="100.2,40.2 51.5,88.8 29.8,67.5 "/>
         </svg>
         <p class="success">Congratulations, You Did It!</p>
-        <p><?= $block->escapeHtml($result['msg']) ?></p>
+        <p><?= $escaper->escapeHtml($result['msg']) ?></p>
 
         <hr class="style" />
 
@@ -202,7 +207,7 @@
         </svg>
         <p class="error">Bummer!</p>
         <div class="error-wrapper">
-            <p><?= $block->escapeHtml($block->formatErrorMsg($result['msg']), ['a']) ?> </p>
+            <p><?= $escaper->escapeHtml($block->formatErrorMsg($result['msg']), ['a']) ?> </p>
         </div>
 
         <hr class="style"/>
